@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Search, ShoppingBag, Menu, X, Phone, Clock, ChevronRight } from 'lucide-react';
 import { useCart } from '../context/CartContext.jsx';
+import { useAuth } from '../context/AuthContext.jsx';
 import { useStore } from '../context/StoreContext.jsx';
 import { useLockBody } from '../lib/hooks.js';
 import { telHref } from '../lib/format.js';
@@ -12,6 +13,7 @@ const NAV = [
   { to: '/products', label: 'Mahsulotlar' },
   { to: '/about', label: 'Biz haqimizda' },
   { to: '/contacts', label: 'Aloqa' },
+  { to: '/admin/login', label: 'Admin', requireFreshLogin: true },
 ];
 
 function SearchForm({ onDone, autoFocus = false, className = '' }) {
@@ -52,6 +54,7 @@ function SearchForm({ onDone, autoFocus = false, className = '' }) {
 
 export default function Header() {
   const { count } = useCart();
+  const { logout } = useAuth();
   const { settings, categories } = useStore();
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -126,14 +129,17 @@ export default function Header() {
             <Logo />
           </Link>
 
-          <nav className="ml-8 hidden items-center gap-1 lg:flex">
+          <nav className="ml-4 hidden items-center gap-0.5 lg:flex xl:ml-8 xl:gap-1">
             {NAV.map((n) => (
               <NavLink
                 key={n.to}
                 to={n.to}
                 end={n.end}
+                onClick={() => {
+                  if (n.requireFreshLogin) logout();
+                }}
                 className={({ isActive }) =>
-                  `relative rounded-full px-4 py-2 text-sm font-medium transition ${
+                  `relative whitespace-nowrap rounded-full px-3 py-2 text-sm font-medium transition xl:px-4 ${
                     isActive ? 'text-ink' : 'text-muted hover:text-ink'
                   } after:absolute after:bottom-0.5 after:left-1/2 after:h-[2px] after:-translate-x-1/2 after:rounded-full after:bg-ink after:transition-all ${
                     isActive ? 'after:w-5' : 'after:w-0'
@@ -146,7 +152,7 @@ export default function Header() {
           </nav>
 
           <div className="ml-auto flex items-center gap-2">
-            <SearchForm className="hidden w-64 md:block xl:w-80" />
+            <SearchForm className="hidden w-64 md:block lg:w-52 xl:w-80" />
             <Link
               to="/cart"
               className="relative flex h-11 items-center gap-2 rounded-full bg-ink pl-4 pr-4 text-sm font-semibold text-white transition hover:bg-graphite"
@@ -184,18 +190,21 @@ export default function Header() {
                   Barchasi
                 </Link>
               </li>
-              {categories.map((c) => (
-                <li key={c._id}>
-                  <Link
-                    to={`/products?category=${c.slug}`}
-                    className={`block whitespace-nowrap rounded-full px-4 py-1.5 text-[13px] font-medium transition ${
-                      activeCat === c.slug ? 'bg-ink text-white' : 'text-muted hover:bg-mist hover:text-ink'
-                    }`}
-                  >
-                    {c.name}
-                  </Link>
-                </li>
-              ))}
+              {categories.map((c) => {
+                const isActive = activeCat === c.slug || c.subcategories?.some((s) => s.slug === activeCat);
+                return (
+                  <li key={c._id}>
+                    <Link
+                      to={`/products?category=${c.slug}`}
+                      className={`block whitespace-nowrap rounded-full px-4 py-1.5 text-[13px] font-medium transition ${
+                        isActive ? 'bg-ink text-white' : 'text-muted hover:bg-mist hover:text-ink'
+                      }`}
+                    >
+                      {c.name}
+                    </Link>
+                  </li>
+                );
+              })}
             </ul>
           </div>
         </div>
@@ -221,6 +230,9 @@ export default function Header() {
                   key={n.to}
                   to={n.to}
                   end={n.end}
+                  onClick={() => {
+                    if (n.requireFreshLogin) logout();
+                  }}
                   className={({ isActive }) =>
                     `flex items-center justify-between rounded-xl px-3 py-3.5 text-[15px] font-semibold ${
                       isActive ? 'bg-mist text-ink' : 'text-graphite'
@@ -238,7 +250,9 @@ export default function Header() {
                   <li key={c._id}>
                     <Link to={`/products?category=${c.slug}`} className="flex items-center justify-between py-2 text-sm text-graphite">
                       {c.name}
-                      <span className="text-xs text-muted">{c.productCount}</span>
+                      <span className="text-xs text-muted">
+                        {c.subcategories?.length ? `${c.subcategories.length} ta` : c.productCount}
+                      </span>
                     </Link>
                   </li>
                 ))}

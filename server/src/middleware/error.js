@@ -4,6 +4,8 @@ export function notFoundApi(_req, res) {
 
 // eslint-disable-next-line no-unused-vars
 export function errorHandler(err, _req, res, _next) {
+  // Response already streaming (e.g. a PDF) — let Express close the connection
+  if (res.headersSent) return _next(err);
   if (err.name === 'MulterError') {
     const message =
       err.code === 'LIMIT_FILE_SIZE'

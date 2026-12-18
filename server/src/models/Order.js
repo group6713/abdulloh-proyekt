@@ -40,6 +40,20 @@ const orderSchema = new mongoose.Schema(
       },
     ],
     adminNote: { type: String, trim: true, maxlength: 2000, default: '' },
+    // Units taken from Product.stock for this order (tracked products only).
+    // Empty for old orders created before stock was decremented, so cancelling
+    // them never adds stock that was never taken.
+    reservedStock: {
+      type: [
+        {
+          _id: false,
+          product: { type: mongoose.Schema.Types.ObjectId, ref: 'Product' },
+          quantity: { type: Number, min: 1 },
+        },
+      ],
+      default: [],
+    },
+    stockReleased: { type: Boolean, default: false },
   },
   { timestamps: true }
 );

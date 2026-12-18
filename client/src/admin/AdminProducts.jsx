@@ -6,7 +6,7 @@ import { formatPrice } from '../lib/format.js';
 import { useDebounced, useDocumentTitle } from '../lib/hooks.js';
 import { useStore } from '../context/StoreContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
-import { EmptyState, SmartImage, Spinner } from '../components/ui.jsx';
+import { CategorySelectOptions, EmptyState, SmartImage, Spinner } from '../components/ui.jsx';
 import { PageHeader, Toggle, useConfirm } from './shared.jsx';
 
 export default function AdminProducts() {
@@ -91,7 +91,7 @@ export default function AdminProducts() {
         </div>
         <select value={category} onChange={(e) => setCategory(e.target.value)} className="input sm:w-56">
           <option value="">Barcha kategoriyalar</option>
-          {categories.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
+          <CategorySelectOptions categories={categories} valueKey="_id" includeParent />
         </select>
         <select value={status} onChange={(e) => setStatus(e.target.value)} className="input sm:w-44">
           <option value="">Barcha holatlar</option>

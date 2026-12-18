@@ -13,7 +13,7 @@ export function signAdminToken(admin) {
 // belonging to an existing admin whose token version still matches.
 export async function requireAdmin(req, res, next) {
   const header = req.headers.authorization || '';
-  const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : null;
   if (!token) return res.status(401).json({ message: 'Avtorizatsiya talab qilinadi' });
 
   try {

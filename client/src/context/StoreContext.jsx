@@ -34,9 +34,26 @@ export function StoreProvider({ children }) {
     refresh();
   }, [refresh]);
 
+  const categoryLookup = useMemo(() => {
+    const map = new Map();
+    for (const cat of categories) {
+      const entry = { category: cat, parent: null };
+      map.set(cat.slug, entry);
+      map.set(cat.name, entry);
+      for (const sub of cat.subcategories || []) {
+        const subEntry = { category: sub, parent: cat };
+        map.set(sub.slug, subEntry);
+        map.set(sub.name, subEntry);
+      }
+    }
+    return map;
+  }, [categories]);
+
+  const findCategory = useCallback((slugOrName) => (slugOrName ? categoryLookup.get(slugOrName) || null : null), [categoryLookup]);
+
   const value = useMemo(
-    () => ({ settings, categories, loaded, refresh, setSettings }),
-    [settings, categories, loaded, refresh]
+    () => ({ settings, categories, loaded, refresh, setSettings, findCategory }),
+    [settings, categories, loaded, refresh, findCategory]
   );
   return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>;
 }

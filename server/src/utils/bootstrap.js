@@ -1,16 +1,7 @@
 import bcrypt from 'bcryptjs';
 import Admin from '../models/Admin.js';
-import Category from '../models/Category.js';
 import Settings from '../models/Settings.js';
-
-const DEFAULT_CATEGORIES = [
-  { name: 'Bambuk panellar', slug: 'bambuk-panellar', description: 'Tabiiy bambukdan tayyorlangan ekologik toza panellar' },
-  { name: 'Dekorativ panellar', slug: 'dekorativ-panellar', description: 'Interyerga o‘ziga xos ko‘rinish beruvchi panellar' },
-  { name: 'Devor panellari', slug: 'devor-panellari', description: 'Devorlar uchun zamonaviy va amaliy yechimlar' },
-  { name: 'Karnizlar (moldinglar)', slug: 'karnizlar-moldinglar', description: 'Shift va devorlar uchun karniz va moldinglar' },
-  { name: 'Interyer dekorlari', slug: 'interyer-dekorlari', description: 'Uy va ofis uchun dekor buyumlari' },
-  { name: 'Boshqa mahsulotlar', slug: 'boshqa-mahsulotlar', description: 'Aksessuarlar va qo‘shimcha mahsulotlar' },
-];
+import Product from '../models/Product.js';
 
 export async function ensureAdmin() {
   const username = (process.env.ADMIN_USERNAME || 'admin').trim().toLowerCase();
@@ -35,11 +26,19 @@ export async function ensureAdmin() {
   }
 }
 
+// Categories that were merged into one; products still carrying an old name would be
+// invisible in the catalog and fail validation on save. Idempotent, runs on every start.
+const LEGACY_CATEGORIES = { 'PU panel': 'PU 3D dekor', '3D dekor': 'PU 3D dekor' };
+
+export async function migrateLegacyCategories() {
+  for (const [from, to] of Object.entries(LEGACY_CATEGORIES)) {
+    const res = await Product.updateMany({ category: from }, { $set: { category: to } });
+    if (res.modifiedCount) console.log(`✓ ${res.modifiedCount} ta mahsulot kategoriyasi "${from}" → "${to}" ga o‘tkazildi`);
+  }
+}
+
 export async function ensureDefaults() {
   await ensureAdmin();
-  if ((await Category.estimatedDocumentCount()) === 0) {
-    await Category.insertMany(DEFAULT_CATEGORIES.map((c, i) => ({ ...c, order: i + 1 })));
-    console.log('✓ Standart kategoriyalar qo‘shildi');
-  }
   await Settings.getMain();
+  await migrateLegacyCategories();
 }

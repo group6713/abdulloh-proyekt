@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Minus, Plus, ImageOff, Loader2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Minus, Plus, ImageOff, Loader2, ArrowUpRight } from 'lucide-react';
 import { img } from '../lib/format.js';
 import { useReveal } from '../lib/hooks.js';
 
@@ -68,42 +69,88 @@ export function SmartImage({ src, alt, width = 800, className = '', imgClassName
   );
 }
 
-export function QuantityStepper({ value, onChange, min = 1, max = 9999, size = 'md' }) {
+/**
+ * Quantity picker limited to min..max.
+ * Typing a number above `max` snaps back to `max` and shows `maxMessage` in red;
+ * 0, negative or empty values are not accepted (reset to the last valid value).
+ */
+export function QuantityStepper({ value, onChange, min = 1, max = 9999, size = 'md', maxMessage, disabled = false }) {
   const h = size === 'sm' ? 'h-9' : 'h-11';
   const w = size === 'sm' ? 'w-9' : 'w-11';
+  const [text, setText] = useState(String(value));
+  const [warn, setWarn] = useState('');
+  const [prevValue, setPrevValue] = useState(value);
+  if (prevValue !== value) {
+    setPrevValue(value);
+    setText(String(value));
+  }
+
+  const commit = (n) => {
+    if (n > max) {
+      setWarn(maxMessage || `Ko‘pi bilan ${max} ta`);
+      setText(String(max));
+      onChange(max);
+      return;
+    }
+    setWarn('');
+    const v = Math.max(min, n);
+    setText(String(v));
+    onChange(v);
+  };
+
   return (
-    <div className={`inline-flex ${h} items-center rounded-full border border-line bg-white`}>
-      <button
-        type="button"
-        onClick={() => onChange(Math.max(min, value - 1))}
-        disabled={value <= min}
-        className={`${w} ${h} flex items-center justify-center rounded-full text-ink transition hover:bg-mist disabled:opacity-30`}
-        aria-label="Kamaytirish"
-      >
-        <Minus size={15} />
-      </button>
-      <input
-        type="number"
-        inputMode="numeric"
-        value={value}
-        min={min}
-        max={max}
-        onChange={(e) => {
-          const n = Number.parseInt(e.target.value, 10);
-          if (Number.isFinite(n)) onChange(Math.max(min, Math.min(max, n)));
-        }}
-        className="w-10 bg-transparent text-center text-sm font-semibold outline-none"
-        aria-label="Miqdor"
-      />
-      <button
-        type="button"
-        onClick={() => onChange(Math.min(max, value + 1))}
-        disabled={value >= max}
-        className={`${w} ${h} flex items-center justify-center rounded-full text-ink transition hover:bg-mist disabled:opacity-30`}
-        aria-label="Ko‘paytirish"
-      >
-        <Plus size={15} />
-      </button>
+    <div className="inline-flex flex-col">
+      <div className={`inline-flex ${h} items-center rounded-full border bg-white ${warn ? 'border-red-500' : 'border-line'} ${disabled ? 'opacity-50' : ''}`}>
+        <button
+          type="button"
+          onClick={() => commit(value - 1)}
+          disabled={disabled || value <= min}
+          className={`${w} ${h} flex items-center justify-center rounded-full text-ink transition hover:bg-mist disabled:opacity-30`}
+          aria-label="Kamaytirish"
+        >
+          <Minus size={15} />
+        </button>
+        <input
+          type="number"
+          inputMode="numeric"
+          value={text}
+          min={min}
+          max={max}
+          step={1}
+          disabled={disabled}
+          onKeyDown={(e) => {
+            if (['-', '+', 'e', 'E', '.', ','].includes(e.key)) e.preventDefault();
+          }}
+          onChange={(e) => {
+            const raw = e.target.value.replace(/\D/g, '');
+            setText(raw);
+            if (raw === '') return; // let the user clear the field while typing
+            const n = Number.parseInt(raw, 10);
+            if (n >= min) commit(n);
+          }}
+          onBlur={() => {
+            const n = Number.parseInt(text, 10);
+            if (!Number.isFinite(n) || n < min) setText(String(value));
+          }}
+          className="w-12 bg-transparent text-center text-sm font-semibold outline-none"
+          aria-label="Miqdor"
+          aria-invalid={warn ? true : undefined}
+        />
+        <button
+          type="button"
+          onClick={() => commit(value + 1)}
+          disabled={disabled || value >= max}
+          className={`${w} ${h} flex items-center justify-center rounded-full text-ink transition hover:bg-mist disabled:opacity-30`}
+          aria-label="Ko‘paytirish"
+        >
+          <Plus size={15} />
+        </button>
+      </div>
+      {warn && (
+        <p className="mt-1 text-xs font-medium text-red-600" role="alert">
+          {warn}
+        </p>
+      )}
     </div>
   );
 }
@@ -166,4 +213,76 @@ export function SectionHeading({ eyebrow, title, text, align = 'left', action })
       {action}
     </div>
   );
+}
+
+/** Dark minimalist category card shared between the main catalog and subcategory drill-down views. */
+export function CategoryCard({ category, index = 0 }) {
+  const hasSubs = category.subcategories?.length > 0;
+  const countText = hasSubs
+    ? `${category.subcategories.length} ta kategoriya`
+    : `${category.productCount} ta mahsulot`;
+
+  return (
+    <Link
+      to={`/products?category=${category.slug}`}
+      className="group relative flex aspect-[4/3] flex-col justify-end overflow-hidden rounded-2xl bg-graphite p-4 text-white sm:aspect-[16/10] sm:p-6"
+    >
+      {category.image?.url ? (
+        <SmartImage
+          src={category.image.url}
+          alt={category.name}
+          width={900}
+          className="absolute inset-0"
+          imgClassName="transition-transform duration-700 group-hover:scale-105"
+        />
+      ) : (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 transition-transform duration-700 group-hover:scale-105"
+          style={{
+            backgroundImage:
+              index % 2
+                ? 'repeating-linear-gradient(90deg,#2c2c2c 0 14px,#242424 14px 16px)'
+                : 'repeating-linear-gradient(0deg,#1a1a1a 0 18px,#242424 18px 20px)',
+          }}
+        />
+      )}
+      <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
+      <div className="relative flex items-end justify-between gap-3">
+        <div>
+          <p className="text-[11px] font-medium text-white/60">{countText}</p>
+          <h3 className="mt-1 font-display text-xl font-semibold leading-tight sm:text-3xl">{category.name}</h3>
+        </div>
+        <span className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-ink transition-transform duration-500 group-hover:rotate-45 sm:flex">
+          <ArrowUpRight size={18} />
+        </span>
+      </div>
+    </Link>
+  );
+}
+
+/** Renders top-level categories and nested optgroups for filter and form selects. */
+export function CategorySelectOptions({ categories, valueKey = '_id', includeParent = false, currentValue = '' }) {
+  return categories.map((c) => {
+    const parentVal = c[valueKey];
+    if (c.subcategories?.length) {
+      return (
+        <optgroup key={c._id} label={c.name}>
+          {(includeParent || currentValue === parentVal) && (
+            <option value={parentVal}>{includeParent ? `${c.name} (barchasi)` : c.name}</option>
+          )}
+          {c.subcategories.map((s) => (
+            <option key={s._id} value={s[valueKey]}>
+              {s.name}
+            </option>
+          ))}
+        </optgroup>
+      );
+    }
+    return (
+      <option key={c._id} value={parentVal}>
+        {c.name}
+      </option>
+    );
+  });
 }

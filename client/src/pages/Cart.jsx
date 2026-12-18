@@ -5,6 +5,7 @@ import { useCart } from '../context/CartContext.jsx';
 import { formatPrice } from '../lib/format.js';
 import { useDocumentTitle } from '../lib/hooks.js';
 import { EmptyState, QuantityStepper, SmartImage } from '../components/ui.jsx';
+import { maxAvailable, stockLeftMessage } from '../lib/stock.js';
 
 export default function Cart() {
   useDocumentTitle('Savat');
@@ -14,9 +15,10 @@ export default function Cart() {
   // Refresh prices & availability from the server when the cart opens
   useEffect(() => {
     sync()
-      .then(({ removed, changed }) => {
+      .then(({ removed, reduced, changed }) => {
         const msgs = [];
-        if (removed.length) msgs.push(`Sotuvda bo‘lmagan mahsulotlar savatdan olib tashlandi: ${removed.join(', ')}.`);
+        if (removed.length) msgs.push(`Tugagan mahsulotlar savatdan olib tashlandi: ${removed.join(', ')}.`);
+        reduced.forEach((r) => msgs.push(`“${r.name}”: ${stockLeftMessage(r.quantity)}, miqdor kamaytirildi.`));
         if (changed) msgs.push('Ba’zi mahsulotlarning narxi yangilandi.');
         setNotice(msgs.join(' '));
       })
@@ -75,7 +77,13 @@ export default function Cart() {
                   {formatPrice(i.price)} / {i.unit || 'dona'}
                 </p>
                 <div className="mt-auto flex flex-wrap items-center justify-between gap-3 pt-3">
-                  <QuantityStepper size="sm" value={i.quantity} onChange={(v) => setQuantity(i.productId, v)} />
+                  <QuantityStepper
+                    size="sm"
+                    value={i.quantity}
+                    max={Math.max(1, maxAvailable({ stock: i.stock ?? null }))}
+                    maxMessage={stockLeftMessage(maxAvailable({ stock: i.stock ?? null }))}
+                    onChange={(v) => setQuantity(i.productId, v)}
+                  />
                   <span className="font-bold">{formatPrice(i.price * i.quantity)}</span>
                 </div>
               </div>

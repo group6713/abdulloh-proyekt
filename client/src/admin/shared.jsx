@@ -1,47 +1,12 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useRef, useState } from 'react';
 import { AlertTriangle, ImagePlus, X, ArrowLeft, ArrowRight, Star } from 'lucide-react';
-import { api, getToken, setToken } from '../lib/api.js';
+import { api } from '../lib/api.js';
 import { ORDER_STATUS } from '../lib/constants.js';
 import { useLockBody } from '../lib/hooks.js';
 import { SmartImage, Spinner } from '../components/ui.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 
-/* ---------------- Auth ---------------- */
-const AuthCtx = createContext(null);
-
-export function AuthProvider({ children }) {
-  const [admin, setAdmin] = useState(null);
-  const [checking, setChecking] = useState(Boolean(getToken()));
-
-  useEffect(() => {
-    if (!getToken()) return;
-    api('/auth/me', { auth: true })
-      .then((r) => setAdmin(r.admin))
-      .catch(() => setAdmin(null))
-      .finally(() => setChecking(false));
-  }, []);
-
-  useEffect(() => {
-    const onLogout = () => setAdmin(null);
-    window.addEventListener('cds:admin-logout', onLogout);
-    return () => window.removeEventListener('cds:admin-logout', onLogout);
-  }, []);
-
-  const login = useCallback(async (username, password) => {
-    const r = await api('/auth/login', { method: 'POST', body: { username, password } });
-    setToken(r.token);
-    setAdmin(r.admin);
-  }, []);
-
-  const logout = useCallback(() => {
-    setToken(null);
-    setAdmin(null);
-  }, []);
-
-  return <AuthCtx.Provider value={{ admin, checking, login, logout }}>{children}</AuthCtx.Provider>;
-}
-
-export const useAuth = () => useContext(AuthCtx);
+export { AuthProvider, useAuth } from '../context/AuthContext.jsx';
 
 /* ---------------- UI bits ---------------- */
 export function StatusBadge({ status }) {

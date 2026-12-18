@@ -3,7 +3,6 @@ import { requireAdmin } from '../middleware/auth.js';
 import { asyncHandler, HttpError, str } from '../utils/http.js';
 import { upload, storeImage, deleteImage } from '../utils/storage.js';
 import Product from '../models/Product.js';
-import Category from '../models/Category.js';
 
 const router = Router();
 
@@ -22,16 +21,14 @@ router.post(
   })
 );
 
-// Removes an uploaded image that is not (or no longer) used by any product/category
+// Removes an uploaded image that is not (or no longer) used by any product
 router.post(
   '/delete',
   requireAdmin,
   asyncHandler(async (req, res) => {
     const publicId = str(req.body?.publicId, 300);
     if (!publicId) throw new HttpError(400, 'publicId kerak');
-    const used =
-      (await Product.exists({ 'images.publicId': publicId })) ||
-      (await Category.exists({ 'image.publicId': publicId }));
+    const used = await Product.exists({ 'images.publicId': publicId });
     if (!used) await deleteImage(publicId);
     res.json({ ok: true });
   })

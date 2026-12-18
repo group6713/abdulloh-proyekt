@@ -25,6 +25,12 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // ---- Environment checks ----
 // Without a real MONGODB_URI the store runs in "local mode" on this computer (see config/local.js)
 const { local: LOCAL_MODE } = prepareLocalEnv();
+// On a hosting platform the disk is wiped on every restart, so local mode would silently lose
+// all orders and products. Refuse to start there without a real database.
+if (LOCAL_MODE && (process.env.RENDER || process.env.REQUIRE_MONGODB_URI === 'true')) {
+  console.error('✗ MONGODB_URI o‘rnatilmagan. Hostingda MongoDB Atlas ulanish satrini Environment bo‘limiga kiriting.');
+  process.exit(1);
+}
 if (!process.env.JWT_SECRET) {
   console.error('✗ JWT_SECRET muhit o‘zgaruvchisi kerak (server/.env.example ga qarang)');
   process.exit(1);

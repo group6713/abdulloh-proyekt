@@ -3,29 +3,32 @@ import mongoose from 'mongoose';
 const settingsSchema = new mongoose.Schema(
   {
     key: { type: String, default: 'main', unique: true },
-    phone: { type: String, default: '+998 90 000 00 00' },
+    phone: { type: String, default: '+998 90 989 82 84' },
     phone2: { type: String, default: '' },
     email: { type: String, default: '' },
-    telegram: { type: String, default: 'https://t.me/cornicedecor' },
-    instagram: { type: String, default: 'https://instagram.com/cornicedecor' },
+    telegram: { type: String, default: 'https://t.me/corniceuz' },
+    instagram: { type: String, default: 'https://www.instagram.com/cornice.uz' },
     address: { type: String, default: 'Toshkent shahri, Chilonzor tumani' },
-    mapUrl: { type: String, default: 'https://yandex.uz/maps/10335/tashkent/' },
+    mapUrl: {
+      type: String,
+      default: 'https://yandex.uz/maps/org/cornice/231897154717/?ll=69.158542%2C41.253600&z=16.27',
+    },
     mapEmbed: {
       type: String,
-      default: 'https://yandex.uz/map-widget/v1/?ll=69.279737%2C41.311151&z=12',
+      default: 'https://yandex.uz/map-widget/v1/?ll=69.158542%2C41.253600&z=16.27',
     },
     workingHours: {
       type: [{ _id: false, days: String, time: String }],
       default: [
-        { days: 'Dushanba – Shanba', time: '09:00 – 19:00' },
-        { days: 'Yakshanba', time: '10:00 – 16:00' },
+        { days: 'Dushanba', time: 'Dam olish kuni' },
+        { days: 'Seshanba – Yakshanba', time: '09:00 – 18:00' },
       ],
     },
     aboutTitle: { type: String, default: 'Biz haqimizda' },
     aboutText: {
       type: String,
       default:
-        'CORNICE DECOR STORE — zamonaviy interyer uchun bambuk panellar, dekorativ va devor panellari, karnizlar hamda dekor mahsulotlarini taklif etuvchi do‘kon.\n\nBiz har bir mahsulotni sifat, ekologik tozalik va estetik ko‘rinish mezonlari asosida tanlaymiz. Maqsadimiz — uyingiz, ofisingiz yoki biznesingiz uchun chiroyli, mustahkam va uzoq xizmat qiladigan yechimlarni taqdim etish.\n\nMutaxassislarimiz mahsulot tanlash, o‘lcham hisoblash va o‘rnatish bo‘yicha bepul maslahat beradi.',
+        'CORNICE DECOR STORE — zamonaviy interyer uchun bambuk panellar, dekorativ va devor panellari, karnizlar hamda dekor mahsulotlarini taklif etuvchi do‘kon.\n\nBiz har bir mahsulotni sifat, ekologik tozalik va estetik ko‘rinish mezonlari asosida tanlaymiz. Maqsadimiz — uyingiz, ofisingiz yoki biznesingiz uchun chiroyli, mustahkam va uzoq xizmat qiladigan yechimlarni taqdim etish.',
     },
     heroImage: {
       type: String,

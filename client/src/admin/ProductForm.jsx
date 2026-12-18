@@ -7,7 +7,7 @@ import { UNITS } from '../lib/constants.js';
 import { useDocumentTitle } from '../lib/hooks.js';
 import { useStore } from '../context/StoreContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
-import { PageLoader, Spinner } from '../components/ui.jsx';
+import { CategorySelectOptions, PageLoader, Spinner } from '../components/ui.jsx';
 import { ImageManager, Toggle, useConfirm } from './shared.jsx';
 
 const EMPTY = {
@@ -62,7 +62,7 @@ export default function ProductForm() {
           price: String(p.price),
           oldPrice: p.oldPrice ? String(p.oldPrice) : '',
           unit: p.unit || 'dona',
-          category: p.category?._id || p.category || '',
+          category: p.category?.name || p.category || '',
           shortDescription: p.shortDescription || '',
           description: p.description || '',
           images: p.images || [],
@@ -224,12 +224,9 @@ export default function ProductForm() {
               <label className="label" htmlFor="cat">Kategoriya *</label>
               <select id="cat" value={form.category} onChange={set('category')} className={cls('category')}>
                 <option value="">Tanlang</option>
-                {categories.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
+                <CategorySelectOptions categories={categories} valueKey="_id" currentValue={form.category} />
               </select>
               {err('category')}
-              {categories.length === 0 && (
-                <p className="mt-1 text-xs text-muted">Avval <Link to="/admin/categories" className="underline">kategoriya qo‘shing</Link>.</p>
-              )}
             </div>
             <div className="grid grid-cols-[1fr_110px] gap-3">
               <div>

@@ -7,6 +7,7 @@ import { nextOrderNumber } from '../models/Counter.js';
 import { requireAdmin } from '../middleware/auth.js';
 import { asyncHandler, HttpError, str, escapeRegex } from '../utils/http.js';
 import { notifyNewOrder } from '../utils/telegram.js';
+import { reserveStock, releaseStock, notEnoughMessage } from '../utils/stock.js';
 
 const router = Router();
 
@@ -87,7 +88,11 @@ router.post(
     for (const [id, quantity] of qty) {
       const p = byId.get(id);
       if (!p) throw new HttpError(409, 'Savatdagi ba’zi mahsulotlar endi sotuvda yo‘q. Savatni yangilang');
-      if (!p.inStock) throw new HttpError(409, `“${p.name}” hozircha mavjud emas. Uni savatdan olib tashlang`);
+      if (p.stock !== null && p.stock !== undefined) {
+        if (quantity > p.stock) throw new HttpError(400, notEnoughMessage(p.name, p.stock));
+      } else if (!p.inStock) {
+        throw new HttpError(400, notEnoughMessage(p.name, 0));
+      }
       // Price always comes from the database, never from the browser
       items.push({
         product: p._id,
@@ -104,15 +109,25 @@ router.post(
     const totalAmount = items.reduce((s, i) => s + i.subtotal, 0);
     const totalItems = items.reduce((s, i) => s + i.quantity, 0);
 
-    const order = await Order.create({
-      orderNumber: await nextOrderNumber(),
-      customer,
-      items,
-      totalItems,
-      totalAmount,
-      status: 'new',
-      statusHistory: [{ status: 'new', at: new Date() }],
-    });
+    // All-or-nothing, atomic stock decrement (throws 400 and rolls back if short)
+    const reservedStock = await reserveStock(items);
+
+    let order;
+    try {
+      order = await Order.create({
+        orderNumber: await nextOrderNumber(),
+        customer,
+        items,
+        totalItems,
+        totalAmount,
+        status: 'new',
+        statusHistory: [{ status: 'new', at: new Date() }],
+        reservedStock,
+      });
+    } catch (e) {
+      await releaseStock(reservedStock);
+      throw e;
+    }
 
     notifyNewOrder(order).catch(() => {});
 
@@ -185,6 +200,19 @@ router.patch(
     if (status !== undefined) {
       if (!ORDER_STATUSES.includes(status)) throw new HttpError(400, 'Noto‘g‘ri holat');
       if (status !== order.status) {
+        // Cancelling gives the units back to the warehouse; un-cancelling takes them again
+        if (status === 'cancelled' && !order.stockReleased && order.reservedStock?.length) {
+          await releaseStock(order.reservedStock);
+          order.stockReleased = true;
+        } else if (order.status === 'cancelled' && order.stockReleased) {
+          const items = order.reservedStock.map((r) => ({
+            product: r.product,
+            name: order.items.find((i) => String(i.product) === String(r.product))?.name || 'Mahsulot',
+            quantity: r.quantity,
+          }));
+          await reserveStock(items);
+          order.stockReleased = false;
+        }
         order.status = status;
         order.statusHistory.push({ status, at: new Date() });
       }

@@ -1,8 +1,7 @@
 import { Router } from 'express';
 import PDFDocument from 'pdfkit';
 import Order, { ORDER_STATUSES } from '../models/Order.js';
-import Product from '../models/Product.js';
-import Category from '../models/Category.js';
+import Product, { BAMBOO_CATEGORY, PRODUCT_CATEGORIES } from '../models/Product.js';
 import { requireAdmin } from '../middleware/auth.js';
 import { asyncHandler } from '../utils/http.js';
 import { buildReportPdf } from '../utils/pdfReport.js';
@@ -39,18 +38,11 @@ async function getReport(period) {
   const periodEnd = new Date();
   const periodStart = cfg.days ? new Date(periodEnd.getTime() - cfg.days * DAY_MS) : startOfTashkentDay(periodEnd);
 
-  const bambooCategories = await Category.find({
-    $or: [{ slug: /bambuk|bamboo/i }, { name: /bambuk|bamboo/i }],
-  })
-    .select('_id')
-    .lean();
-  const bambooCategoryIds = new Set(bambooCategories.map((c) => String(c._id)));
-
   const [orders, activeProducts] = await Promise.all([
     Order.find({ createdAt: { $gte: periodStart, $lte: periodEnd }, status: { $ne: 'cancelled' } })
       .select('items totalAmount')
       .lean(),
-    Product.find({ isActive: true }).select('name slug category').populate('category', 'name').lean(),
+    Product.find({ isActive: true }).select('name slug category').lean(),
   ]);
 
   const productById = new Map(activeProducts.map((p) => [String(p._id), p]));
@@ -73,11 +65,10 @@ async function getReport(period) {
 
   const soldList = [...sold.values()].map((s) => {
     const p = s.productId ? productById.get(s.productId) : null;
-    const categoryId = p?.category?._id ? String(p.category._id) : null;
     return {
       ...s,
-      category: p?.category?.name || null,
-      isBamboo: categoryId ? bambooCategoryIds.has(categoryId) : false,
+      category: p?.category || null,
+      isBamboo: p?.category === BAMBOO_CATEGORY,
     };
   });
   soldList.sort((a, b) => b.quantity - a.quantity);
@@ -90,7 +81,7 @@ async function getReport(period) {
     .map((p) => ({
       productId: String(p._id),
       name: p.name,
-      category: p.category?.name || null,
+      category: p.category || null,
       quantity: soldQtyByProductId.get(String(p._id)) || 0,
     }))
     .sort((a, b) => a.quantity - b.quantity);
@@ -120,7 +111,7 @@ router.get(
   asyncHandler(async (_req, res) => {
     const startOfDay = startOfTashkentDay(new Date());
 
-    const [byStatus, revenue, today, products, hiddenProducts, categories, recent] = await Promise.all([
+    const [byStatus, revenue, today, products, hiddenProducts, recent] = await Promise.all([
       Order.aggregate([{ $group: { _id: '$status', n: { $sum: 1 } } }]),
       Order.aggregate([
         { $match: { status: 'completed' } },
@@ -129,9 +120,9 @@ router.get(
       Order.countDocuments({ createdAt: { $gte: startOfDay } }),
       Product.countDocuments(),
       Product.countDocuments({ isActive: false }),
-      Category.countDocuments(),
       Order.find().sort({ createdAt: -1 }).limit(6).select('orderNumber customer.fullName customer.phone totalAmount status createdAt').lean(),
     ]);
+    const categories = PRODUCT_CATEGORIES.length;
 
     const orders = Object.fromEntries(ORDER_STATUSES.map((s) => [s, 0]));
     byStatus.forEach((b) => {

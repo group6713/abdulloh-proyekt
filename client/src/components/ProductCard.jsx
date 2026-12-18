@@ -4,6 +4,7 @@ import { useCart } from '../context/CartContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { formatPrice } from '../lib/format.js';
 import { SmartImage } from './ui.jsx';
+import { cartLimitMessage, isSoldOut } from '../lib/stock.js';
 
 export default function ProductCard({ product }) {
   const { add } = useCart();
@@ -11,9 +12,12 @@ export default function ProductCard({ product }) {
   const href = `/products/${product.slug}`;
   const second = product.images?.[1]?.url;
 
+  const soldOut = isSoldOut(product);
+
   const onAdd = () => {
-    add(product, 1);
-    toast.success(`“${product.name}” savatga qo‘shildi`);
+    const result = add(product, 1);
+    if (!result.ok) toast.error(cartLimitMessage(result, product.unit || 'dona'));
+    else toast.success(`“${product.name}” savatga qo‘shildi`);
   };
 
   return (
@@ -35,8 +39,8 @@ export default function ProductCard({ product }) {
           />
         )}
         <div className="absolute left-3 top-3 flex flex-col gap-1.5">
-          {!product.inStock && (
-            <span className="rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-ink">Mavjud emas</span>
+          {soldOut && (
+            <span className="rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-ink">Tugagan</span>
           )}
           {product.oldPrice > product.price && (
             <span className="rounded-full bg-ink px-3 py-1 text-[11px] font-semibold text-white">
@@ -74,10 +78,10 @@ export default function ProductCard({ product }) {
           <button
             type="button"
             onClick={onAdd}
-            disabled={!product.inStock}
+            disabled={soldOut}
             className="btn-primary btn-sm h-10 px-3"
           >
-            <ShoppingBag size={15} /> Savatga
+            <ShoppingBag size={15} /> {soldOut ? 'Tugagan' : 'Savatga'}
           </button>
           <Link to={href} className="btn-outline btn-sm h-10 px-3">
             Batafsil <ArrowRight size={14} />

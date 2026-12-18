@@ -24,7 +24,7 @@ export default function Dashboard() {
     { label: 'Yangi buyurtmalar', value: data.orders.new, icon: ShoppingCart, to: '/admin/orders?status=new', dark: true },
     { label: 'Bugungi buyurtmalar', value: data.todayOrders, icon: CalendarDays, to: '/admin/orders' },
     { label: 'Mahsulotlar', value: data.products, sub: data.hiddenProducts ? `${data.hiddenProducts} ta yashirin` : null, icon: Package, to: '/admin/products' },
-    { label: 'Kategoriyalar', value: data.categories, icon: FolderTree, to: '/admin/categories' },
+    { label: 'Kategoriyalar', value: data.categories, icon: FolderTree, to: '/admin/products' },
   ];
 
   return (

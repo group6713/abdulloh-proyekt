@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Leaf, Ruler, Truck, ShieldCheck, Compass, ArrowRight } from 'lucide-react';
+import { Leaf, Truck, ShieldCheck, Compass, ArrowRight } from 'lucide-react';
 import { useStore } from '../context/StoreContext.jsx';
 import { useDocumentTitle } from '../lib/hooks.js';
 import ContactSection from '../components/ContactSection.jsx';
@@ -7,7 +7,6 @@ import { EmptyState, Reveal } from '../components/ui.jsx';
 
 const VALUES = [
   { icon: Leaf, title: 'Ekologik materiallar', text: 'Bambuk — tez tiklanadigan, mustahkam va tabiatga zarar yetkazmaydigan material.' },
-  { icon: Ruler, title: 'Aniq hisob-kitob', text: 'Xonangiz o‘lchami bo‘yicha kerakli miqdorni bepul hisoblab beramiz.' },
   { icon: Truck, title: 'Yetkazib berish', text: 'Buyurtmalar ehtiyotkorlik bilan qadoqlanadi va o‘z vaqtida yetkaziladi.' },
   { icon: ShieldCheck, title: 'Sifat kafolati', text: 'Har bir mahsulot sotuvdan oldin sinchiklab tekshiriladi.' },
 ];
@@ -38,7 +37,7 @@ export function About() {
             Katalogni ko‘rish <ArrowRight size={16} />
           </Link>
         </Reveal>
-        <div className="grid gap-4 sm:grid-cols-2 lg:col-span-5 lg:grid-cols-1">
+        <div className="grid gap-4 sm:grid-cols-3 lg:col-span-5 lg:grid-cols-1">
           {VALUES.map(({ icon: Icon, title, text }, i) => (
             <Reveal key={title} delay={i * 80} className="flex gap-4 rounded-2xl bg-mist p-5">
               <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white">

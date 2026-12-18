@@ -1,10 +1,12 @@
 import { lazy, Suspense, useEffect } from 'react';
-import { Outlet, Route, Routes, useLocation } from 'react-router-dom';
+import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { ToastProvider } from './context/ToastContext.jsx';
+import { AuthProvider } from './context/AuthContext.jsx';
 import { StoreProvider } from './context/StoreContext.jsx';
 import { CartProvider } from './context/CartContext.jsx';
 import Header from './components/Header.jsx';
 import Footer from './components/Footer.jsx';
+import ProtectedRoute from './components/ProtectedRoute.jsx';
 import { PageLoader } from './components/ui.jsx';
 import Home from './pages/Home.jsx';
 import Products from './pages/Products.jsx';
@@ -15,13 +17,21 @@ import OrderSuccess from './pages/OrderSuccess.jsx';
 import { About, Contacts, NotFound } from './pages/InfoPages.jsx';
 
 // Admin code is loaded only when someone opens /admin
+const AdminLogin = lazy(() => import('./admin/AdminLogin.jsx'));
 const AdminApp = lazy(() => import('./admin/AdminApp.jsx'));
 
 function ScrollToTop() {
-  const { pathname } = useLocation();
+  const { pathname, hash } = useLocation();
   useEffect(() => {
+    if (hash) {
+      const target = document.getElementById(hash.slice(1));
+      if (target) {
+        target.scrollIntoView({ behavior: 'instant' });
+        return;
+      }
+    }
     window.scrollTo({ top: 0, behavior: 'instant' });
-  }, [pathname]);
+  }, [pathname, hash]);
   return null;
 }
 
@@ -43,32 +53,45 @@ function StoreLayout() {
 export default function App() {
   return (
     <ToastProvider>
-      <StoreProvider>
-        <CartProvider>
-          <ScrollToTop />
-          <Routes>
-            <Route
-              path="/admin/*"
-              element={
-                <Suspense fallback={<PageLoader />}>
-                  <AdminApp />
-                </Suspense>
-              }
-            />
-            <Route element={<StoreLayout />}>
-              <Route index element={<Home />} />
-              <Route path="products" element={<Products />} />
-              <Route path="products/:slug" element={<ProductDetail />} />
-              <Route path="cart" element={<Cart />} />
-              <Route path="checkout" element={<Checkout />} />
-              <Route path="order-success/:number" element={<OrderSuccess />} />
-              <Route path="about" element={<About />} />
-              <Route path="contacts" element={<Contacts />} />
-              <Route path="*" element={<NotFound />} />
-            </Route>
-          </Routes>
-        </CartProvider>
-      </StoreProvider>
+      <AuthProvider>
+        <StoreProvider>
+          <CartProvider>
+            <ScrollToTop />
+            <Routes>
+              <Route path="/login" element={<Navigate to="/admin/login" replace />} />
+              <Route
+                path="/admin/login"
+                element={
+                  <Suspense fallback={<PageLoader />}>
+                    <AdminLogin />
+                  </Suspense>
+                }
+              />
+              <Route element={<ProtectedRoute />}>
+                <Route
+                  path="/admin/*"
+                  element={
+                    <Suspense fallback={<PageLoader />}>
+                      <AdminApp />
+                    </Suspense>
+                  }
+                />
+              </Route>
+              <Route element={<StoreLayout />}>
+                <Route index element={<Home />} />
+                <Route path="products" element={<Products />} />
+                <Route path="products/:slug" element={<ProductDetail />} />
+                <Route path="cart" element={<Cart />} />
+                <Route path="checkout" element={<Checkout />} />
+                <Route path="order-success/:number" element={<OrderSuccess />} />
+                <Route path="about" element={<About />} />
+                <Route path="contacts" element={<Contacts />} />
+                <Route path="*" element={<NotFound />} />
+              </Route>
+            </Routes>
+          </CartProvider>
+        </StoreProvider>
+      </AuthProvider>
     </ToastProvider>
   );
 }

@@ -1,5 +1,24 @@
 import mongoose from 'mongoose';
 
+// Fixed set of categories — not a database collection.
+// Subcategories under "Aksessuarlar" remain first-class category values on Product
+// so existing MongoDB documents and filters keep working unchanged.
+export const BAMBOO_CATEGORY = 'Bambuk panel';
+export const AKSESSUAR_SUBCATEGORIES = [
+  'Konechka',
+  'Ichki burchak',
+  'Tashqi burchak',
+  'Podsvetkali',
+  'Kley',
+];
+export const CATEGORY_TREE = [
+  { name: BAMBOO_CATEGORY, subcategories: [] },
+  { name: 'MDF panel', subcategories: [] },
+  { name: 'PU 3D dekor', subcategories: [] },
+  { name: 'Aksessuarlar', subcategories: AKSESSUAR_SUBCATEGORIES },
+];
+export const PRODUCT_CATEGORIES = CATEGORY_TREE.flatMap((c) => [c.name, ...c.subcategories]);
+
 const imageSchema = new mongoose.Schema(
   {
     url: { type: String, required: true },
@@ -16,16 +35,17 @@ const productSchema = new mongoose.Schema(
     oldPrice: { type: Number, min: 0, default: null },
     unit: { type: String, trim: true, maxlength: 20, default: 'dona' },
     category: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'Category',
+      type: String,
       required: [true, 'Kategoriya majburiy'],
+      enum: { values: PRODUCT_CATEGORIES, message: 'Noto‘g‘ri kategoriya' },
       index: true,
     },
     shortDescription: { type: String, trim: true, maxlength: 300, default: '' },
     description: { type: String, trim: true, maxlength: 10000, default: '' },
     images: { type: [imageSchema], default: [] },
     // Units available; null = not tracked (inStock is then set by hand)
-    stock: { type: Number, min: [0, 'Soni manfiy bo‘lmasligi kerak'], default: null },
+    // Never below 0: orders decrement it atomically with a { stock: { $gte: qty } } guard
+    stock: { type: Number, min: [0, 'Qoldiq manfiy bo‘lishi mumkin emas'], default: null },
     inStock: { type: Boolean, default: true },
     isActive: { type: Boolean, default: true },
     featured: { type: Boolean, default: false },

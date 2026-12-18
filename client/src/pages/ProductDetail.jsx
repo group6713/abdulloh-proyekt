@@ -9,6 +9,7 @@ import { useToast } from '../context/ToastContext.jsx';
 import { useStore } from '../context/StoreContext.jsx';
 import ProductCard from '../components/ProductCard.jsx';
 import { EmptyState, PageLoader, QuantityStepper, SmartImage, TelegramIcon } from '../components/ui.jsx';
+import { cartLimitMessage, isSoldOut, isTracked, maxAvailable, stockLeftMessage } from '../lib/stock.js';
 
 function Gallery({ images, name }) {
   const [active, setActive] = useState(0);
@@ -69,7 +70,7 @@ export default function ProductDetail() {
   const navigate = useNavigate();
   const { add } = useCart();
   const toast = useToast();
-  const { settings } = useStore();
+  const { settings, findCategory } = useStore();
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [qty, setQty] = useState(1);
@@ -104,14 +105,20 @@ export default function ProductDetail() {
   if (!data) return <PageLoader />;
 
   const { product: p, related } = data;
+  const parentCat = findCategory(p.category?.slug)?.parent || null;
 
+  const soldOut = isSoldOut(p);
+  const max = maxAvailable(p);
+  const tryAdd = () => {
+    const result = add(p, qty);
+    if (!result.ok) toast.error(cartLimitMessage(result, p.unit || 'dona'));
+    return result.ok;
+  };
   const addToCart = () => {
-    add(p, qty);
-    toast.success(`“${p.name}” savatga qo‘shildi (${qty} ${p.unit || 'dona'})`);
+    if (tryAdd()) toast.success(`“${p.name}” savatga qo‘shildi (${qty} ${p.unit || 'dona'})`);
   };
   const buyNow = () => {
-    add(p, qty);
-    navigate('/checkout');
+    if (tryAdd()) navigate('/checkout');
   };
 
   return (
@@ -121,6 +128,12 @@ export default function ProductDetail() {
           <Link to="/" className="hover:text-ink">Bosh sahifa</Link>
           <ChevronRight size={12} />
           <Link to="/products" className="hover:text-ink">Mahsulotlar</Link>
+          {parentCat && (
+            <>
+              <ChevronRight size={12} />
+              <Link to={`/products?category=${parentCat.slug}`} className="hover:text-ink">{parentCat.name}</Link>
+            </>
+          )}
           {p.category && (
             <>
               <ChevronRight size={12} />
@@ -146,19 +159,31 @@ export default function ProductDetail() {
               {p.oldPrice > p.price && <span className="text-base text-muted line-through">{formatPrice(p.oldPrice)}</span>}
             </div>
 
-            <p className={`mt-4 inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold ${p.inStock ? 'bg-mist text-ink' : 'bg-ink text-white'}`}>
-              {p.inStock ? <><Check size={13} /> Sotuvda mavjud</> : 'Hozircha mavjud emas'}
+            <p className={`mt-4 inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold ${!soldOut ? 'bg-mist text-ink' : 'bg-ink text-white'}`}>
+              {!soldOut ? (
+                <>
+                  <Check size={13} /> Sotuvda mavjud{isTracked(p) && ` · ${max} ${p.unit || 'dona'}`}
+                </>
+              ) : (
+                'Tugagan'
+              )}
             </p>
 
             {p.shortDescription && <p className="mt-6 text-[15px] leading-relaxed text-graphite">{p.shortDescription}</p>}
 
             <div className="mt-8 flex flex-col gap-3 border-y border-line py-6 sm:flex-row sm:items-center">
-              <QuantityStepper value={qty} onChange={setQty} />
-              <button type="button" onClick={addToCart} disabled={!p.inStock} className="btn-primary h-12 flex-1">
-                <ShoppingBag size={18} /> Savatga qo‘shish
+              <QuantityStepper
+                value={qty}
+                onChange={setQty}
+                max={Math.max(1, max)}
+                maxMessage={stockLeftMessage(max)}
+                disabled={soldOut}
+              />
+              <button type="button" onClick={addToCart} disabled={soldOut} className="btn-primary h-12 flex-1">
+                <ShoppingBag size={18} /> {soldOut ? 'Tugagan' : 'Savatga qo‘shish'}
               </button>
-              <button type="button" onClick={buyNow} disabled={!p.inStock} className="btn-outline h-12 flex-1">
-                <Zap size={17} /> Hoziroq buyurtma
+              <button type="button" onClick={buyNow} disabled={soldOut} className="btn-outline h-12 flex-1">
+                <Zap size={17} /> {soldOut ? 'Tugagan' : 'Hoziroq buyurtma'}
               </button>
             </div>
 

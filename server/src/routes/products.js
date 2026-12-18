@@ -1,9 +1,8 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
-import Product from '../models/Product.js';
-import Category from '../models/Category.js';
+import Product, { CATEGORY_TREE, PRODUCT_CATEGORIES } from '../models/Product.js';
 import { requireAdmin } from '../middleware/auth.js';
-import { asyncHandler, HttpError, str, bool, escapeRegex, uniqueSlug } from '../utils/http.js';
+import { asyncHandler, HttpError, str, bool, escapeRegex, uniqueSlug, slugify } from '../utils/http.js';
 import { deleteImages } from '../utils/storage.js';
 
 const router = Router();
@@ -15,7 +14,14 @@ const SORTS = {
   name: { name: 1 },
 };
 
-async function buildFilter(query, admin) {
+// category is a fixed string on Product (see PRODUCT_CATEGORIES) — no Category
+// collection to join. API responses still send { name, slug } for display, to
+// match what the catalog/filter UI already expects.
+function withCategoryObject(doc) {
+  return { ...doc, category: doc.category ? { name: doc.category, slug: slugify(doc.category) } : null };
+}
+
+function buildFilter(query, admin) {
   const filter = {};
   if (!admin) filter.isActive = true;
   else if (query.status === 'active') filter.isActive = true;
@@ -29,11 +35,19 @@ async function buildFilter(query, admin) {
 
   if (query.category) {
     const c = str(query.category, 100);
-    const cat = mongoose.isValidObjectId(c)
-      ? await Category.findById(c).select('_id')
-      : await Category.findOne({ slug: c }).select('_id');
-    if (!cat) return null;
-    filter.category = cat._id;
+    // Accepts either the exact category name or its slug (the catalog filter
+    // sends a slug, the admin filter sends the name). Parent categories with
+    // subcategories (e.g. "Aksessuarlar") also include all child categories.
+    const parent = CATEGORY_TREE.find(
+      (cat) => cat.subcategories.length > 0 && (cat.name === c || slugify(cat.name) === c)
+    );
+    if (parent) {
+      filter.category = { $in: [parent.name, ...parent.subcategories] };
+    } else {
+      const match = PRODUCT_CATEGORIES.find((name) => name === c || slugify(name) === c);
+      if (!match) return null;
+      filter.category = match;
+    }
   }
   if (query.featured === '1') filter.featured = true;
   return filter;
@@ -42,7 +56,7 @@ async function buildFilter(query, admin) {
 async function listProducts(req, res, admin) {
   const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
   const limit = Math.min(60, Math.max(1, Number.parseInt(req.query.limit, 10) || 12));
-  const filter = await buildFilter(req.query, admin);
+  const filter = buildFilter(req.query, admin);
   if (!filter) return res.json({ items: [], total: 0, page, pages: 0 });
 
   const sort = SORTS[req.query.sort] || SORTS.newest;
@@ -51,11 +65,10 @@ async function listProducts(req, res, admin) {
       .sort(sort)
       .skip((page - 1) * limit)
       .limit(limit)
-      .populate('category', 'name slug')
       .lean(),
     Product.countDocuments(filter),
   ]);
-  return res.json({ items, total, page, pages: Math.ceil(total / limit) });
+  return res.json({ items: items.map(withCategoryObject), total, page, pages: Math.ceil(total / limit) });
 }
 
 async function parseProduct(body = {}) {
@@ -80,12 +93,8 @@ async function parseProduct(body = {}) {
     if (!Number.isInteger(stock) || stock < 0) errors.stock = 'Soni 0 yoki undan katta butun son bo‘lsin';
   }
 
-  let category = null;
-  if (!mongoose.isValidObjectId(body.category)) errors.category = 'Kategoriyani tanlang';
-  else {
-    category = await Category.findById(body.category).select('_id');
-    if (!category) errors.category = 'Kategoriya topilmadi';
-  }
+  const category = str(body.category, 100);
+  if (!PRODUCT_CATEGORIES.includes(category)) errors.category = 'Kategoriyani tanlang';
 
   const images = Array.isArray(body.images) ? body.images.slice(0, 12) : [];
   const cleanImages = [];
@@ -106,7 +115,7 @@ async function parseProduct(body = {}) {
     price: Math.round(price),
     oldPrice: oldPrice === null ? null : Math.round(oldPrice),
     unit: str(body.unit, 20) || 'dona',
-    category: category._id,
+    category,
     shortDescription: str(body.shortDescription, 300),
     description: str(body.description, 10000),
     images: cleanImages,
@@ -129,7 +138,7 @@ router.post(
       .slice(0, 100)
       .filter((id) => mongoose.isValidObjectId(id));
     const products = await Product.find({ _id: { $in: ids }, isActive: true })
-      .select('name slug price unit images inStock')
+      .select('name slug price unit images inStock stock')
       .lean();
     res.json(
       products.map((p) => ({
@@ -139,7 +148,8 @@ router.post(
         price: p.price,
         unit: p.unit,
         image: p.images?.[0]?.url || '',
-        inStock: p.inStock,
+        inStock: p.stock !== null && p.stock !== undefined ? p.stock > 0 : p.inStock,
+        stock: p.stock ?? null,
       }))
     );
   })
@@ -153,9 +163,9 @@ router.get(
   requireAdmin,
   asyncHandler(async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.id)) throw new HttpError(400, 'Noto‘g‘ri identifikator');
-    const p = await Product.findById(req.params.id).populate('category', 'name slug');
+    const p = await Product.findById(req.params.id).lean();
     if (!p) throw new HttpError(404, 'Mahsulot topilmadi');
-    res.json(p);
+    res.json(withCategoryObject(p));
   })
 );
 
@@ -228,18 +238,17 @@ router.get(
   '/:slug',
   asyncHandler(async (req, res) => {
     const slug = str(req.params.slug, 120);
-    const product = await Product.findOne({ slug, isActive: true }).populate('category', 'name slug').lean();
+    const product = await Product.findOne({ slug, isActive: true }).lean();
     if (!product) throw new HttpError(404, 'Mahsulot topilmadi');
     const related = await Product.find({
-      category: product.category?._id,
+      category: product.category,
       _id: { $ne: product._id },
       isActive: true,
     })
       .sort({ createdAt: -1 })
       .limit(4)
-      .populate('category', 'name slug')
       .lean();
-    res.json({ product, related });
+    res.json({ product: withCategoryObject(product), related: related.map(withCategoryObject) });
   })
 );
 

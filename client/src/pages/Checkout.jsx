@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Lock, ShieldCheck } from 'lucide-react';
 import { api } from '../lib/api.js';
@@ -13,7 +13,7 @@ const OPERATOR = /^(20|33|50|55|61|62|65|66|67|69|70|71|72|73|74|75|76|77|78|79|
 
 function validate(f) {
   const e = {};
-  if (f.fullName.trim().split(/\s+/).filter(Boolean).length < 2) e.fullName = 'Ism va familiyani to‘liq kiriting';
+  if (f.fullName.trim().split(/\s+/).filter(Boolean).length < 2 || f.fullName.trim().length < 4) e.fullName = 'Ism va familiyani to‘liq kiriting';
   if (!OPERATOR.test(f.phone)) e.phone = 'To‘g‘ri telefon raqam kiriting. Masalan: 90 123 45 67';
   if (f.age !== '') {
     const a = Number(f.age);
@@ -39,7 +39,7 @@ function Field({ label, error, hint, optional, children, id }) {
 
 export default function Checkout() {
   useDocumentTitle('Buyurtma berish');
-  const { items, total, count, clear } = useCart();
+  const { items, total, count, clear, sync } = useCart();
   const toast = useToast();
   const navigate = useNavigate();
   const [form, setForm] = useState({ fullName: '', phone: '', age: '', address: '', region: '', street: '', notes: '' });
@@ -48,6 +48,19 @@ export default function Checkout() {
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState('');
   const [done, setDone] = useState(false);
+
+  // Make sure quantities still fit the warehouse before the customer submits
+  useEffect(() => {
+    sync()
+      .then(({ removed, reduced }) => {
+        const msgs = [];
+        if (removed.length) msgs.push(`Tugagan mahsulotlar savatdan olib tashlandi: ${removed.join(', ')}`);
+        reduced.forEach((r) => msgs.push(`“${r.name}”: omborda faqat ${r.quantity} ta qolgan, miqdor kamaytirildi`));
+        if (msgs.length) toast.error(msgs.join('. '));
+      })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sync]);
 
   if (!items.length && !done) return <Navigate to="/cart" replace />;
 
@@ -89,6 +102,9 @@ export default function Checkout() {
     } catch (err) {
       if (err.errors && Object.keys(err.errors).length) setErrors(err.errors);
       setServerError(err.message);
+      toast.error(err.message || 'Buyurtma yuborilmadi. Qayta urinib ko‘ring');
+      // Stock / availability problem: refresh the cart with current warehouse numbers
+      if (err.status === 400 || err.status === 409) sync().catch(() => {});
     } finally {
       setSubmitting(false);
     }
