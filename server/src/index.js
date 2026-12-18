@@ -17,7 +17,7 @@ import uploadRoutes from './routes/upload.js';
 import statsRoutes from './routes/stats.js';
 import { notFoundApi, errorHandler } from './middleware/error.js';
 import { ensureDefaults } from './utils/bootstrap.js';
-import { LOCAL_UPLOAD_DIR, useCloudinary } from './utils/storage.js';
+import { LOCAL_UPLOAD_DIR, DB_IMAGE_PREFIX, findDbImage, useCloudinary } from './utils/storage.js';
 import { prepareLocalEnv, startLocalMongo, openBrowser } from './config/local.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -70,7 +70,7 @@ app.use(express.json({ limit: '1mb' }));
 
 // ---- API ----
 app.get('/api/health', (_req, res) =>
-  res.json({ ok: true, db: mongoose.connection.readyState === 1, images: useCloudinary ? 'cloudinary' : 'local' })
+  res.json({ ok: true, db: mongoose.connection.readyState === 1, images: useCloudinary ? 'cloudinary' : 'mongodb' })
 );
 app.use('/api/auth', authRoutes);
 app.use('/api/categories', categoryRoutes);
@@ -81,7 +81,24 @@ app.use('/api/upload', uploadRoutes);
 app.use('/api/admin/stats', statsRoutes);
 app.use('/api', notFoundApi);
 
-// Locally stored images (only used when Cloudinary isn't configured)
+// Images stored in MongoDB (used when Cloudinary isn't configured).
+// Each URL points to one immutable image, so browsers may cache it for a year.
+app.get(`${DB_IMAGE_PREFIX}:file`, async (req, res, next) => {
+  try {
+    const image = await findDbImage(req.params.file);
+    if (!image) return res.status(404).json({ message: 'Rasm topilmadi' });
+    res.setHeader('Content-Type', image.contentType);
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    // .lean() returns BSON Binary; its .buffer holds exactly the image bytes
+    const bytes = Buffer.isBuffer(image.data) ? image.data : Buffer.from(image.data.buffer);
+    res.setHeader('Content-Length', bytes.length);
+    return res.end(bytes);
+  } catch (e) {
+    return next(e);
+  }
+});
+
+// Images saved on disk by earlier versions
 app.use('/uploads', express.static(LOCAL_UPLOAD_DIR, { maxAge: '30d', fallthrough: false }));
 
 // ---- React app (built by Vite) ----
@@ -130,13 +147,7 @@ async function start() {
   await mongoose.connect(uri, { serverSelectionTimeoutMS: 15000 });
   console.log('✓ MongoDB ga ulandi');
   await ensureDefaults();
-  if (!useCloudinary) {
-    console.warn(
-      LOCAL_MODE
-        ? 'ℹ️  Rasmlar kompyuteringizdagi server/uploads papkasiga saqlanadi.'
-        : '⚠️  Cloudinary sozlanmagan — rasmlar server diskiga saqlanadi (hostingda qayta ishga tushganda o‘chishi mumkin).'
-    );
-  }
+  if (!useCloudinary) console.log('ℹ️  Rasmlar MongoDB bazasida saqlanadi (Cloudinary sozlanmagan).');
   const port = await listen(BASE_PORT);
   const url = `http://localhost:${port}`;
   console.log(`\n✓ Server ishga tushdi: ${url}`);

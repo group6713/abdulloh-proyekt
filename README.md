@@ -76,7 +76,7 @@ Sizga 3 ta bepul hisob kerak bo‘ladi: **MongoDB Atlas**, **Cloudinary**, **Ren
 1. https://cloudinary.com → bepul ro‘yxatdan o‘ting.
 2. **Dashboard** (yoki Settings → API Keys) dan uchta qiymatni oling: **Cloud name**, **API Key**, **API Secret**.
 
-> Cloudinary’siz ham sayt ishlaydi, lekin Render bepul tarifida server qayta ishga tushganda yuklangan rasmlar o‘chib ketadi. Shuning uchun Cloudinary’ni albatta ulang.
+> Cloudinary ixtiyoriy. U sozlanmasa, rasmlar avtomatik kichraytirilib (1600 px, WebP) MongoDB bazasida saqlanadi va server qayta ishga tushganda o‘chmaydi. Cloudinary ba’zi mamlakatlarda (jumladan O‘zbekistonda) ro‘yxatdan o‘tkazmaydi — bu holda shunchaki bu qadamni o‘tkazib yuboring.
 
 #### 3-qadam. Kodni GitHub’ga joylash
 1. https://github.com → **New repository** → nom: `cornice-decor-store` → **Private** → Create.

@@ -1,13 +1,48 @@
 import fs from 'fs/promises';
 import path from 'path';
-import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import multer from 'multer';
+import mongoose from 'mongoose';
+import sharp from 'sharp';
 import { v2 as cloudinary } from 'cloudinary';
 import { HttpError } from './http.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+// Old uploads kept on disk by earlier versions are still served from here
 export const LOCAL_UPLOAD_DIR = path.resolve(__dirname, '../../uploads');
+
+// Without Cloudinary, images live in MongoDB so they survive restarts and
+// redeploys on hosts whose disk is wiped (e.g. Render free tier).
+const StoredImage = mongoose.model(
+  'StoredImage',
+  new mongoose.Schema(
+    {
+      data: { type: Buffer, required: true },
+      contentType: { type: String, required: true },
+      size: { type: Number, required: true },
+    },
+    { timestamps: true }
+  )
+);
+
+export const DB_IMAGE_PREFIX = '/uploads/db/';
+const MAX_SIDE = 1600;
+
+// Shrinks a photo so the free 512 MB database holds thousands of them
+async function compress(buffer) {
+  return sharp(buffer, { failOn: 'none' })
+    .rotate() // respect the phone's EXIF orientation
+    .resize({ width: MAX_SIDE, height: MAX_SIDE, fit: 'inside', withoutEnlargement: true })
+    .webp({ quality: 80 })
+    .toBuffer();
+}
+
+/** Returns { data, contentType } for a URL like /uploads/db/<id>.webp, or null. */
+export async function findDbImage(fileName) {
+  const id = String(fileName || '').replace(/\.[a-z0-9]+$/i, '');
+  if (!mongoose.isValidObjectId(id)) return null;
+  return StoredImage.findById(id).select('data contentType').lean();
+}
 
 const ALLOWED = {
   'image/jpeg': 'jpg',
@@ -68,16 +103,23 @@ export async function storeImage(file) {
     });
     return { url: result.secure_url, publicId: result.public_id };
   }
-  await fs.mkdir(LOCAL_UPLOAD_DIR, { recursive: true });
-  const name = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}.${ALLOWED[file.mimetype]}`;
-  await fs.writeFile(path.join(LOCAL_UPLOAD_DIR, name), file.buffer);
-  return { url: `/uploads/${name}`, publicId: `local:${name}` };
+  let data;
+  try {
+    data = await compress(file.buffer);
+  } catch {
+    throw new HttpError(400, `"${file.originalname}" rasmini o‘qib bo‘lmadi`);
+  }
+  const doc = await StoredImage.create({ data, contentType: 'image/webp', size: data.length });
+  return { url: `${DB_IMAGE_PREFIX}${doc._id}.webp`, publicId: `db:${doc._id}` };
 }
 
 export async function deleteImage(publicId) {
   if (!publicId) return;
   try {
-    if (publicId.startsWith('local:')) {
+    if (publicId.startsWith('db:')) {
+      const id = publicId.slice(3);
+      if (mongoose.isValidObjectId(id)) await StoredImage.deleteOne({ _id: id });
+    } else if (publicId.startsWith('local:')) {
       const name = path.basename(publicId.slice(6));
       await fs.unlink(path.join(LOCAL_UPLOAD_DIR, name));
     } else if (useCloudinary) {
